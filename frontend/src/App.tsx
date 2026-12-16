@@ -28,10 +28,23 @@ function App() {
   }, [])
 
   const username = bridge?.initDataUnsafe.user?.username ?? ''
-  const needsAddresses = type !== 'buy_deliver'
+  const needsFrom = type !== 'buy_deliver'
+  const needsTo = type !== 'buy_deliver'
+  const needsDestination = type === 'buy_deliver'
+  const isMock = import.meta.env.VITE_MOCK === 'true'
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
+    if (isMock) {
+      setSubmitting(true)
+      setMessage('')
+      window.setTimeout(() => {
+        setSubmitting(false)
+        setMessage('Заявка отправлена (тестовый режим)')
+      }, 500)
+      return
+    }
+
     if (!bridge?.initData) {
       setMessage('MAX Bridge не загрузился. Откройте приложение из бота.')
       return
@@ -46,10 +59,10 @@ function App() {
         body: JSON.stringify({
           initData: bridge.initData,
           type,
-          fromAddress: needsAddresses ? fromAddress : undefined,
-          fromDistrict: needsAddresses ? fromDistrict : undefined,
-          toAddress: needsAddresses ? toAddress : undefined,
-          toDistrict: needsAddresses ? toDistrict : undefined,
+          fromAddress: needsFrom ? fromAddress : undefined,
+          fromDistrict: needsFrom ? fromDistrict : undefined,
+          toAddress: needsTo || needsDestination ? toAddress : undefined,
+          toDistrict: needsTo || needsDestination ? toDistrict : undefined,
           whatToBuy: type === 'buy_deliver' ? whatToBuy : undefined,
           phone,
         }),
@@ -68,8 +81,10 @@ function App() {
 
   return (
     <main>
-      <h1>Новая заявка</h1>
-      {username && <p className="username">@{username}</p>}
+      <header>
+        <h1>Новая заявка</h1>
+        {username && <p className="username">@{username}</p>}
+      </header>
       <form onSubmit={handleSubmit}>
         <label>
           Тип услуги
@@ -80,7 +95,7 @@ function App() {
           </select>
         </label>
 
-        {needsAddresses && (
+        {needsFrom && (
           <>
             <label>
               Адрес откуда
@@ -90,12 +105,17 @@ function App() {
               Район откуда
               <input value={fromDistrict} onChange={(event) => setFromDistrict(event.target.value)} required />
             </label>
+          </>
+        )}
+
+        {(needsTo || needsDestination) && (
+          <>
             <label>
-              Адрес куда
+              {needsDestination ? 'Куда доставить' : 'Адрес куда'}
               <input value={toAddress} onChange={(event) => setToAddress(event.target.value)} required />
             </label>
             <label>
-              Район куда
+              {needsDestination ? 'Район доставки' : 'Район куда'}
               <input value={toDistrict} onChange={(event) => setToDistrict(event.target.value)} required />
             </label>
           </>
@@ -110,7 +130,13 @@ function App() {
 
         <label>
           Телефон
-          <input type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} required />
+          <input
+            type="tel"
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+            pattern="[+0-9][0-9 ()+-]{4,29}"
+            required
+          />
         </label>
 
         <button type="submit" disabled={submitting || !bridge}>

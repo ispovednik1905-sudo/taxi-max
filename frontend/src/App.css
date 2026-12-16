@@ -9,8 +9,12 @@ h1 {
   font-size: 28px;
 }
 
+header {
+  margin-bottom: 20px;
+}
+
 .username {
-  margin: 0 0 20px;
+  margin: 0;
   color: #747b84;
 }
 

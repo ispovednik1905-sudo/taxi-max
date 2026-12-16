@@ -16,7 +16,7 @@ const orderSchema = z.object({
   toAddress: z.string().trim().max(300).optional(),
   toDistrict: z.string().trim().max(100).optional(),
   whatToBuy: z.string().trim().max(1000).optional(),
-  phone: z.string().trim().min(5).max(30),
+  phone: z.string().trim().regex(/^\+?[0-9 ()-]{5,30}$/, 'invalid phone number'),
 })
 
 export const app = Fastify({

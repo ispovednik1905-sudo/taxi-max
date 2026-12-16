@@ -43,6 +43,13 @@ cp .env.example .env
 npm run dev
 ```
 
+Для проверки интерфейса без реального MAX-аккаунта:
+
+```bash
+cd frontend
+npm run dev-mock
+```
+
 Production frontend собирается в `/app/` из-за `base: '/app/'`:
 
 ```bash
