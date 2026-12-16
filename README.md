@@ -1,1 +1,98 @@
 # taxi-max
+
+Mini App в MAX для создания заявок такси, покупки/доставки, доставки и вызова трезвого водителя.
+
+## Структура
+
+- `backend/` — Fastify, PostgreSQL и Bot API MAX
+- `frontend/` — React/Vite Mini App и Bridge MAX
+- `deploy/nginx/` — конфигурация HTTPS-прокси
+- `deploy/systemd/` — systemd-unit backend
+- `docker-compose.yml` — локальный PostgreSQL
+
+## Подготовка
+
+Создать `.env` backend из `.env.example` и заполнить production-значения:
+
+```env
+MAX_BOT_TOKEN=
+MAX_WEBHOOK_SECRET=
+MAX_BOT_PUBLIC_NAME=
+DATABASE_URL=postgres://taxi_user:taxi_password@127.0.0.1:5432/taxi_max
+PORT=3000
+MINI_APP_URL=https://example.com/app/
+```
+
+`MAX_BOT_PUBLIC_NAME` — публичное имя бота, которое используется полем `web_app` кнопки `open_app`. URL Mini App задается в кабинете бота, а не передается в `web_app`.
+
+`MAX_WEBHOOK_SECRET` должен содержать от 5 до 256 символов из `A-Z`, `a-z`, `0-9`, `_` и `-`.
+
+## Локальный запуск
+
+```bash
+docker compose up -d postgres
+
+cd backend
+npm install
+npm run migrate
+npm run dev
+
+cd ../frontend
+npm install
+cp .env.example .env
+npm run dev
+```
+
+Production frontend собирается в `/app/` из-за `base: '/app/'`:
+
+```bash
+cd frontend
+npm install
+npm run build
+```
+
+Production backend:
+
+```bash
+cd backend
+npm install
+npm run build
+npm run migrate
+npm start
+```
+
+## Проверка initData
+
+Frontend передает backend полную строку `window.WebApp.initData`. Backend проверяет подпись алгоритмом MAX:
+
+```text
+secretKey = HMAC_SHA256(key="WebAppData", data=BOT_TOKEN)
+hash = HMAC_SHA256(key=secretKey, data=sorted("key=value\n"))
+```
+
+Проверяются срок `auth_date`, подпись и наличие пользователя/чата. `initDataUnsafe` используется только для отображения username и не является источником доверенного `chat_id`.
+
+## Регистрация webhook
+
+После настройки публичного HTTPS-домена на порту 443:
+
+```bash
+curl -X POST "https://platform-api2.max.ru/subscriptions" \
+  -H "Authorization: $MAX_BOT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com/webhook",
+    "secret": "YOUR_WEBHOOK_SECRET",
+    "update_types": ["message_created", "bot_started"]
+  }'
+```
+
+Webhook должен проверить заголовок `X-Max-Bot-Api-Secret` и отвечать HTTP 200.
+
+## Проверка публикации
+
+```bash
+curl http://127.0.0.1:3000/healthz
+```
+
+Полный цикл дополнительно требует реального bot token, публичного домена и тестовой группы. Приложение сохраняет заявку до попытки публикации в MAX; при ошибке API запись остается в PostgreSQL со статусом `failed`.

@@ -1,0 +1,150 @@
+import Fastify from 'fastify'
+import pg from 'pg'
+import { z } from 'zod'
+import { config } from './config.js'
+import { InvalidInitDataError, validateInitData } from './init-data.js'
+import { publishOrder } from './max-api.js'
+
+const { Pool } = pg
+const pool = new Pool({ connectionString: config.databaseUrl })
+
+const orderSchema = z.object({
+  initData: z.string().min(1),
+  type: z.enum(['taxi', 'buy_deliver', 'delivery', 'sober_driver']),
+  fromAddress: z.string().trim().max(300).optional(),
+  fromDistrict: z.string().trim().max(100).optional(),
+  toAddress: z.string().trim().max(300).optional(),
+  toDistrict: z.string().trim().max(100).optional(),
+  whatToBuy: z.string().trim().max(1000).optional(),
+  phone: z.string().trim().min(5).max(30),
+})
+
+export const app = Fastify({
+  logger: true,
+})
+
+app.addHook('onSend', async (_request, reply, payload) => {
+  reply.header('X-Content-Type-Options', 'nosniff')
+  reply.header('Referrer-Policy', 'no-referrer')
+  return payload
+})
+
+app.get('/healthz', async () => ({ ok: true }))
+
+app.post('/webhook', async (request, reply) => {
+  const secret = request.headers['x-max-bot-api-secret']
+  if (typeof secret !== 'string' || secret !== config.maxWebhookSecret) {
+    return reply.code(403).send({ error: 'invalid secret' })
+  }
+
+  const update = (request.body ?? {}) as {
+    update_type?: string
+    chat_id?: number
+    user?: { user_id?: number; username?: string }
+  }
+
+  if (update.update_type === 'message_created' || update.update_type === 'bot_started') {
+    request.log.info(
+      { updateType: update.update_type, chatId: update.chat_id },
+      'MAX webhook update received',
+    )
+  }
+
+  return reply.code(200).send({ ok: true })
+})
+
+app.post('/api/orders', async (request, reply) => {
+  const parsed = orderSchema.safeParse(request.body)
+  if (!parsed.success) {
+    return reply.code(400).send({ error: 'invalid order', issues: parsed.error.flatten() })
+  }
+
+  let initData
+  try {
+    initData = validateInitData(parsed.data.initData, config.maxBotToken)
+  } catch (error) {
+    if (error instanceof InvalidInitDataError) {
+      return reply.code(401).send({ error: error.message })
+    }
+    throw error
+  }
+
+  if (!initData.chatId) {
+    return reply.code(400).send({ error: 'Mini App must be opened from a chat' })
+  }
+
+  const username = initData.user.username?.replace(/^@/, '') ?? ''
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const result = await client.query(
+      `INSERT INTO orders (
+        type, from_address, from_district, to_address, to_district,
+        what_to_buy, phone, username, user_id, source_chat_id
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+      RETURNING id, created_at`,
+      [
+        parsed.data.type,
+        parsed.data.fromAddress ?? null,
+        parsed.data.fromDistrict ?? null,
+        parsed.data.toAddress ?? null,
+        parsed.data.toDistrict ?? null,
+        parsed.data.whatToBuy ?? null,
+        parsed.data.phone,
+        username,
+        initData.user.id,
+        initData.chatId,
+      ],
+    )
+    await client.query('COMMIT')
+
+    const order = {
+      id: Number(result.rows[0].id),
+      type: parsed.data.type,
+      fromAddress: parsed.data.fromAddress,
+      fromDistrict: parsed.data.fromDistrict,
+      toAddress: parsed.data.toAddress,
+      toDistrict: parsed.data.toDistrict,
+      whatToBuy: parsed.data.whatToBuy,
+      phone: parsed.data.phone,
+      username,
+      sourceChatId: initData.chatId,
+    }
+
+    try {
+      await publishOrder(order)
+      await pool.query(
+        `UPDATE orders SET publication_status = 'published', published_at = NOW() WHERE id = $1`,
+        [order.id],
+      )
+      return reply.code(201).send({ ok: true, orderId: order.id, published: true })
+    } catch (error) {
+      await pool.query(
+        `UPDATE orders SET publication_status = 'failed' WHERE id = $1`,
+        [order.id],
+      )
+      request.log.error({ err: error, orderId: order.id }, 'Failed to publish MAX order')
+      return reply.code(201).send({
+        ok: true,
+        orderId: order.id,
+        published: false,
+        error: 'saved but publication failed',
+      })
+    }
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    client.release()
+  }
+})
+
+const close = async () => {
+  await app.close()
+  await pool.end()
+}
+
+process.on('SIGINT', close)
+process.on('SIGTERM', close)
+
+await app.listen({ port: config.port, host: '127.0.0.1' })

@@ -1,0 +1,16 @@
+[Unit]
+Description=MAX Taxi Backend
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/taxi-max/backend
+EnvironmentFile=/opt/taxi-max/backend/.env
+ExecStart=/usr/bin/node dist/server.js
+Restart=on-failure
+RestartSec=3
+User=taxi-max
+Group=taxi-max
+
+[Install]
+WantedBy=multi-user.target
