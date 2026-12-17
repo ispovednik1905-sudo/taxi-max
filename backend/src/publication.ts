@@ -12,6 +12,9 @@ export type OrderPayload = {
   whatToBuy?: string
   phone: string
   username: string
+  userId: number
+  firstName?: string
+  lastName?: string
 }
 
 const serviceLabels: Record<OrderType, string> = {
@@ -21,18 +24,38 @@ const serviceLabels: Record<OrderType, string> = {
   sober_driver: 'Трезвый водитель',
 }
 
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+export function mentionName(order: Pick<OrderPayload, 'firstName' | 'lastName' | 'username'>): string {
+  const full = `${order.firstName ?? ''} ${order.lastName ?? ''}`.trim()
+  if (full) return full
+  return order.username ? `@${order.username}` : 'Пользователь'
+}
+
+export function userMentionHtml(order: Pick<OrderPayload, 'userId' | 'firstName' | 'lastName' | 'username'>): string {
+  const url = `max://user/${order.userId}`
+  return `<a href="${escapeHtml(url)}">${escapeHtml(mentionName(order))}</a>`
+}
+
 export function buildOrderText(order: OrderPayload): string {
-  let text = `${serviceLabels[order.type]}\n\n`
+  let text = `<b>${escapeHtml(serviceLabels[order.type])}</b>\n\n`
   if (order.fromAddress) {
-    text += `Откуда: ${order.fromAddress}${order.fromDistrict ? ` (${order.fromDistrict})` : ''}\n`
+    text += `Откуда: ${escapeHtml(order.fromAddress)}${order.fromDistrict ? ` (${escapeHtml(order.fromDistrict)})` : ''}\n`
   }
   if (order.toAddress) {
-    text += `Куда: ${order.toAddress}${order.toDistrict ? ` (${order.toDistrict})` : ''}\n`
+    text += `Куда: ${escapeHtml(order.toAddress)}${order.toDistrict ? ` (${escapeHtml(order.toDistrict)})` : ''}\n`
   }
-  if (order.whatToBuy) text += `Что купить: ${order.whatToBuy}\n`
-  text += `Телефон: ${order.phone}\n`
-  if (order.username) text += `Username: @${order.username}\n`
-  text += `Заявка №${order.id}`
+  if (order.whatToBuy) text += `Что купить: ${escapeHtml(order.whatToBuy)}\n`
+  text += `Телефон: ${escapeHtml(order.phone)}\n`
+  text += `Клиент: ${userMentionHtml(order)}`
+  if (order.username) text += ` @${escapeHtml(order.username)}`
+  text += `\nЗаявка №${order.id}`
   return text
 }
 

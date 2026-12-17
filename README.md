@@ -109,6 +109,8 @@ curl -X POST "https://platform-api2.max.ru/subscriptions" \
 
 Webhook должен проверить заголовок `X-Max-Bot-Api-Secret` и отвечать HTTP 200.
 
+Заявка публикуется с `format: html`: телефон и адреса экранируются, клиент указывается упоминанием `<a href="max://user/<user_id>">Имя Фамилия</a>` из профиля MAX, поэтому ссылка на профиль работает даже без `@username`.
+
 ## Проверка публикации
 
 ```bash

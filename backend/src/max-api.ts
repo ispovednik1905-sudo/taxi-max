@@ -79,6 +79,7 @@ export async function getChat(chatId: number): Promise<ChatInfo> {
 
 type MessageBody = {
   text: string
+  format?: 'markdown' | 'html'
   buttons?: Array<Array<Record<string, unknown>>>
 }
 
@@ -87,9 +88,13 @@ export async function sendMessage(chatId: number, message: MessageBody): Promise
     ? [{ type: 'inline_keyboard', payload: { buttons: message.buttons } }]
     : undefined
 
+  const body: Record<string, unknown> = { text: message.text }
+  if (message.format) body.format = message.format
+  if (attachments) body.attachments = attachments
+
   const payload = await maxRequest<MaxResponse>(`/messages?chat_id=${encodeURIComponent(chatId)}`, {
     method: 'POST',
-    body: JSON.stringify(attachments ? { text: message.text, attachments } : { text: message.text }),
+    body: JSON.stringify(body),
   })
 
   const sent = payload.message as { mid?: unknown; body?: { mid?: unknown } } | undefined
@@ -107,6 +112,7 @@ export async function pinMessage(chatId: number, messageId: string): Promise<voi
 export async function sendOrderMessage(chatId: number, text: string): Promise<string | null> {
   return sendMessage(chatId, {
     text,
+    format: 'html',
     buttons: [
       [
         {

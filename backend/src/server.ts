@@ -128,8 +128,8 @@ app.post('/api/orders', async (request, reply) => {
     const result = await client.query(
       `INSERT INTO orders (
         type, from_address, from_district, to_address, to_district,
-        what_to_buy, phone, username, user_id, source_chat_id
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        what_to_buy, phone, username, user_id, source_chat_id, first_name, last_name
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
       RETURNING id, created_at`,
       [
         parsed.data.type,
@@ -142,6 +142,8 @@ app.post('/api/orders', async (request, reply) => {
         username,
         initData.user.id,
         initData.chatId,
+        initData.user.first_name ?? '',
+        initData.user.last_name ?? '',
       ],
     )
     await client.query('COMMIT')
@@ -163,6 +165,9 @@ app.post('/api/orders', async (request, reply) => {
     whatToBuy: parsed.data.whatToBuy,
     phone: parsed.data.phone,
     username,
+    userId: initData.user.id,
+    firstName: initData.user.first_name ?? '',
+    lastName: initData.user.last_name ?? '',
   }
 
   try {

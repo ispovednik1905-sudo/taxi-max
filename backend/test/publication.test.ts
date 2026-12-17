@@ -2,8 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   buildOrderText,
+  escapeHtml,
+  mentionName,
   publishOrder,
   selectTargetChats,
+  userMentionHtml,
   type PublicationStore,
   type SendOrder,
 } from '../src/publication.js'
@@ -18,17 +21,49 @@ const baseOrder = {
   toDistrict: 'Север',
   phone: '+79990000000',
   username: 'kilo_test',
+  userId: 34821685,
+  firstName: 'Денис',
+  lastName: 'Зам Рук Про БелАЗ',
 }
 
-test('buildOrderText includes addresses, phone and order number', () => {
+test('escapeHtml neutralizes markup characters', () => {
+  assert.equal(escapeHtml('<b>&"</b>'), '&lt;b&gt;&amp;&quot;&lt;/b&gt;')
+})
+
+test('mentionName prefers profile name and falls back to username', () => {
+  assert.equal(mentionName(baseOrder), 'Денис Зам Рук Про БелАЗ')
+  assert.equal(mentionName({ username: 'kilo_test' }), '@kilo_test')
+  assert.equal(mentionName({}), 'Пользователь')
+})
+
+test('userMentionHtml links to the MAX user profile', () => {
+  assert.equal(
+    userMentionHtml(baseOrder),
+    '<a href="max://user/34821685">Денис Зам Рук Про БелАЗ</a>',
+  )
+})
+
+test('buildOrderText includes mention, addresses, phone and order number', () => {
   const text = buildOrderText(baseOrder)
-  assert.match(text, /Заказ такси/)
+  assert.match(text, /<b>Заказ такси<\/b>/)
   assert.match(text, /Откуда: Ленина 1 \(Центр\)/)
   assert.match(text, /Куда: Мира 2 \(Север\)/)
   assert.match(text, /Телефон: \+79990000000/)
-  assert.match(text, /Username: @kilo_test/)
+  assert.match(text, /Клиент: <a href="max:\/\/user\/34821685">Денис Зам Рук Про БелАЗ<\/a> @kilo_test/)
   assert.match(text, /Заявка №7/)
-  assert.doesNotMatch(text, /\*\*/)
+})
+
+test('buildOrderText escapes user input and omits empty username', () => {
+  const text = buildOrderText({
+    ...baseOrder,
+    fromAddress: '<script>alert(1)</script>',
+    username: '',
+    firstName: 'Иван',
+    lastName: '',
+  })
+  assert.match(text, /Откуда: &lt;script&gt;alert\(1\)&lt;\/script&gt;/)
+  assert.doesNotMatch(text, /@/)
+  assert.match(text, /<a href="max:\/\/user\/34821685">Иван<\/a>/)
 })
 
 const chats: TargetChat[] = [
