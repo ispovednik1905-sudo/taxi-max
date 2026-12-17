@@ -110,5 +110,17 @@ export async function pinMessage(chatId: number, messageId: string): Promise<voi
 }
 
 export async function sendOrderMessage(chatId: number, text: string): Promise<string | null> {
-  return sendMessage(chatId, { text, format: 'html' })
+  return sendMessage(chatId, {
+    text,
+    format: 'html',
+    buttons: [
+      [
+        {
+          type: 'open_app',
+          text: 'Создать заявку',
+          web_app: config.maxBotPublicName,
+        },
+      ],
+    ],
+  })
 }
