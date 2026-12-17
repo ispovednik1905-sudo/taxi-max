@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  buildOrderText,
+  publishOrder,
+  selectTargetChats,
+  type PublicationStore,
+  type SendOrder,
+} from '../src/publication.js'
+import type { TargetChat } from '../src/chats.js'
+
+const baseOrder = {
+  id: 7,
+  type: 'taxi' as const,
+  fromAddress: 'Ленина 1',
+  fromDistrict: 'Центр',
+  toAddress: 'Мира 2',
+  toDistrict: 'Север',
+  phone: '+79990000000',
+  username: 'kilo_test',
+}
+
+test('buildOrderText includes addresses, phone and order number', () => {
+  const text = buildOrderText(baseOrder)
+  assert.match(text, /Заказ такси/)
+  assert.match(text, /Откуда: Ленина 1 \(Центр\)/)
+  assert.match(text, /Куда: Мира 2 \(Север\)/)
+  assert.match(text, /Телефон: \+79990000000/)
+  assert.match(text, /Username: @kilo_test/)
+  assert.match(text, /Заявка №7/)
+  assert.doesNotMatch(text, /\*\*/)
+})
+
+const chats: TargetChat[] = [
+  { chatId: 10, type: 'CHAT', canWrite: true, active: true },
+  { chatId: 11, type: 'CHANNEL', canWrite: true, active: true },
+  { chatId: 12, type: 'CHAT', canWrite: false, active: true },
+  { chatId: 13, type: 'CHAT', canWrite: true, active: false },
+  { chatId: 14, type: 'DIALOG', canWrite: true, active: true },
+]
+
+test('selectTargetChats keeps only active writable non-dialog chats', () => {
+  assert.deepEqual(selectTargetChats(chats), [10, 11])
+})
+
+test('selectTargetChats honours explicit target list', () => {
+  assert.deepEqual(selectTargetChats(chats, { targetChatIds: [11, 12] }), [11])
+})
+
+test('selectTargetChats falls back to source chat when no targets', () => {
+  assert.deepEqual(selectTargetChats([], { sourceChatId: 55 }), [55])
+  assert.deepEqual(selectTargetChats(chats, { targetChatIds: [99], sourceChatId: 55 }), [55])
+})
+
+function memoryStore(): PublicationStore & { rows: Map<string, string> } {
+  const rows = new Map<string, string>()
+  return {
+    rows,
+    async claim(orderId, chatId) {
+      const key = `${orderId}:${chatId}`
+      if (rows.get(key) === 'published') return false
+      rows.set(key, 'pending')
+      return true
+    },
+    async complete(orderId, chatId) {
+      rows.set(`${orderId}:${chatId}`, 'published')
+    },
+    async fail(orderId, chatId) {
+      rows.set(`${orderId}:${chatId}`, 'failed')
+    },
+  }
+}
+
+test('publishOrder publishes once per chat and skips repeats', async () => {
+  const store = memoryStore()
+  const sent: number[] = []
+  const send: SendOrder = async (chatId) => {
+    sent.push(chatId)
+    return `mid-${chatId}`
+  }
+
+  const first = await publishOrder({ store, send, orderId: 1, chatIds: [10, 11, 10], text: 'x' })
+  assert.deepEqual(first.map((item) => item.status), ['published', 'published'])
+
+  const second = await publishOrder({ store, send, orderId: 1, chatIds: [10, 11], text: 'x' })
+  assert.deepEqual(second.map((item) => item.status), ['skipped', 'skipped'])
+  assert.deepEqual(sent, [10, 11])
+})
+
+test('publishOrder keeps going when one chat fails', async () => {
+  const store = memoryStore()
+  const send: SendOrder = async (chatId) => {
+    if (chatId === 10) throw new Error('chat.denied')
+    return 'mid'
+  }
+
+  const results = await publishOrder({ store, send, orderId: 2, chatIds: [10, 11], text: 'x' })
+  assert.equal(results[0].status, 'failed')
+  assert.match(results[0].error ?? '', /chat\.denied/)
+  assert.equal(results[1].status, 'published')
+})
+
+test('publishOrder retries a previously failed chat', async () => {
+  const store = memoryStore()
+  let attempts = 0
+  const send: SendOrder = async () => {
+    attempts += 1
+    if (attempts === 1) throw new Error('temporary')
+    return 'mid'
+  }
+
+  const first = await publishOrder({ store, send, orderId: 3, chatIds: [10], text: 'x' })
+  assert.equal(first[0].status, 'failed')
+
+  const second = await publishOrder({ store, send, orderId: 3, chatIds: [10], text: 'x' })
+  assert.equal(second[0].status, 'published')
+})

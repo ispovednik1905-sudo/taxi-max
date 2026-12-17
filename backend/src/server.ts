@@ -3,10 +3,27 @@ import pg from 'pg'
 import { z } from 'zod'
 import { config } from './config.js'
 import { InvalidInitDataError, validateInitData } from './init-data.js'
-import { publishOrder } from './max-api.js'
+import { getChat, sendOrderMessage } from './max-api.js'
+import {
+  applyBotUpdate,
+  createChatStore,
+  listTargetChats,
+  refreshChatPermissions,
+  upsertBotDialog,
+  type BotUpdate,
+} from './chats.js'
+import {
+  buildOrderText,
+  createPublicationStore,
+  publishOrder,
+  selectTargetChats,
+  type OrderType,
+} from './publication.js'
 
 const { Pool } = pg
 const pool = new Pool({ connectionString: config.databaseUrl })
+const chatStore = createChatStore(pool)
+const publicationStore = createPublicationStore(pool)
 
 const orderSchema = z.object({
   initData: z.string().min(1),
@@ -37,17 +54,28 @@ app.post('/webhook', async (request, reply) => {
     return reply.code(403).send({ error: 'invalid secret' })
   }
 
-  const update = (request.body ?? {}) as {
-    update_type?: string
-    chat_id?: number
-    user?: { user_id?: number; username?: string }
-  }
+  const body = request.body ?? {}
+  const updates = (Array.isArray(body) ? body : [body]) as BotUpdate[]
 
-  if (update.update_type === 'message_created' || update.update_type === 'bot_started') {
-    request.log.info(
-      { updateType: update.update_type, chatId: update.chat_id },
-      'MAX webhook update received',
-    )
+  for (const update of updates) {
+    if (update.update_type === 'bot_added' || update.update_type === 'bot_removed') {
+      const applied = await applyBotUpdate(chatStore, { getChat }, update)
+      request.log.info(
+        { updateType: update.update_type, chatId: update.chat_id, applied },
+        'MAX chat membership update',
+      )
+      continue
+    }
+
+    if (update.update_type === 'bot_started') {
+      await upsertBotDialog(chatStore, Number(update.chat_id))
+      request.log.info({ updateType: update.update_type, chatId: update.chat_id }, 'MAX bot started')
+      continue
+    }
+
+    if (update.update_type === 'message_created') {
+      request.log.info({ updateType: update.update_type, chatId: update.chat_id }, 'MAX message update')
+    }
   }
 
   return reply.code(200).send({ ok: true })
@@ -75,6 +103,7 @@ app.post('/api/orders', async (request, reply) => {
 
   const username = initData.user.username?.replace(/^@/, '') ?? ''
   const client = await pool.connect()
+  let orderId: number
   try {
     await client.query('BEGIN')
     const result = await client.query(
@@ -97,45 +126,67 @@ app.post('/api/orders', async (request, reply) => {
       ],
     )
     await client.query('COMMIT')
-
-    const order = {
-      id: Number(result.rows[0].id),
-      type: parsed.data.type,
-      fromAddress: parsed.data.fromAddress,
-      fromDistrict: parsed.data.fromDistrict,
-      toAddress: parsed.data.toAddress,
-      toDistrict: parsed.data.toDistrict,
-      whatToBuy: parsed.data.whatToBuy,
-      phone: parsed.data.phone,
-      username,
-      sourceChatId: initData.chatId,
-    }
-
-    try {
-      await publishOrder(order)
-      await pool.query(
-        `UPDATE orders SET publication_status = 'published', published_at = NOW() WHERE id = $1`,
-        [order.id],
-      )
-      return reply.code(201).send({ ok: true, orderId: order.id, published: true })
-    } catch (error) {
-      await pool.query(
-        `UPDATE orders SET publication_status = 'failed' WHERE id = $1`,
-        [order.id],
-      )
-      request.log.error({ err: error, orderId: order.id }, 'Failed to publish MAX order')
-      return reply.code(201).send({
-        ok: true,
-        orderId: order.id,
-        published: false,
-        error: 'saved but publication failed',
-      })
-    }
+    orderId = Number(result.rows[0].id)
   } catch (error) {
     await client.query('ROLLBACK')
     throw error
   } finally {
     client.release()
+  }
+
+  const order = {
+    id: orderId,
+    type: parsed.data.type as OrderType,
+    fromAddress: parsed.data.fromAddress,
+    fromDistrict: parsed.data.fromDistrict,
+    toAddress: parsed.data.toAddress,
+    toDistrict: parsed.data.toDistrict,
+    whatToBuy: parsed.data.whatToBuy,
+    phone: parsed.data.phone,
+    username,
+  }
+
+  try {
+    await refreshChatPermissions(pool, { getChat })
+    const chats = await listTargetChats(pool, config.targetChatIds)
+    const targetChatIds = selectTargetChats(chats, {
+      targetChatIds: config.targetChatIds,
+      sourceChatId: initData.chatId,
+    })
+
+    const publications = await publishOrder({
+      store: publicationStore,
+      send: sendOrderMessage,
+      orderId: order.id,
+      chatIds: targetChatIds,
+      text: buildOrderText(order),
+    })
+
+    const published = publications.some((item) => item.status === 'published')
+    await pool.query(
+      `UPDATE orders SET publication_status = $2, published_at = CASE WHEN $2 = 'published' THEN NOW() ELSE NULL END WHERE id = $1`,
+      [order.id, published ? 'published' : 'failed'],
+    )
+
+    if (!published) {
+      request.log.error({ orderId: order.id, publications }, 'Failed to publish MAX order')
+    }
+
+    return reply.code(201).send({
+      ok: true,
+      orderId: order.id,
+      published,
+      publications,
+    })
+  } catch (error) {
+    await pool.query(`UPDATE orders SET publication_status = 'failed' WHERE id = $1`, [order.id])
+    request.log.error({ err: error, orderId: order.id }, 'Failed to publish MAX order')
+    return reply.code(201).send({
+      ok: true,
+      orderId: order.id,
+      published: false,
+      error: 'saved but publication failed',
+    })
   }
 })
 

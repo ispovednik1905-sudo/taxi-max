@@ -65,7 +65,7 @@ export function loadMaxBridge(): Promise<MaxWebApp | null> {
 
     const script = document.createElement('script')
     script.dataset.maxWebApp = 'true'
-    script.src = 'https://static.max.ru/web-app/max-web-app.js'
+    script.src = 'https://st.max.ru/js/max-web-app.js'
     script.async = true
     script.addEventListener('load', () => {
       window.WebApp?.ready?.()

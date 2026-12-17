@@ -6,6 +6,7 @@ After=network.target postgresql.service
 Type=simple
 WorkingDirectory=/opt/taxi-max/backend
 EnvironmentFile=/opt/taxi-max/backend/.env
+Environment=NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/russian_trusted_root_ca.crt
 ExecStart=/usr/bin/node dist/server.js
 Restart=on-failure
 RestartSec=3

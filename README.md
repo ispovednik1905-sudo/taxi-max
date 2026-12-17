@@ -21,11 +21,20 @@ MAX_BOT_PUBLIC_NAME=
 DATABASE_URL=postgres://taxi_user:taxi_password@127.0.0.1:5432/taxi_max
 PORT=3000
 MINI_APP_URL=https://example.com/app/
+TARGET_CHAT_IDS=
 ```
 
 `MAX_BOT_PUBLIC_NAME` — публичное имя бота, которое используется полем `web_app` кнопки `open_app`. URL Mini App задается в кабинете бота, а не передается в `web_app`.
 
 `MAX_WEBHOOK_SECRET` должен содержать от 5 до 256 символов из `A-Z`, `a-z`, `0-9`, `_` и `-`.
+
+`TARGET_CHAT_IDS` — необязательный список `chat_id` через запятую. Если пусто, заявка публикуется во все активные группы и каналы, куда добавлен бот и где у него есть право `write`. Если подходящих чатов нет, используется чат, из которого открыли Mini App.
+
+## Публикация в группы
+
+Бот узнает о группах из webhook-событий `bot_added` и `bot_removed`. Для каждой группы сохраняются `chat_id`, тип, название, право `write` и дата удаления. При публикации заявки запись по паре `(order_id, chat_id)` создается один раз, поэтому повторный запуск не отправляет дубль; неуспешные отправки можно повторить. Ошибки одного чата не прерывают публикацию в остальные.
+
+Требования MAX: бот должен быть добавлен в группу и иметь право `write` (в канале — администратор с `write`); `update_types` подписки должен включать `bot_added`, `bot_removed`, `bot_started`, `message_created`.
 
 ## Локальный запуск
 
@@ -90,7 +99,7 @@ curl -X POST "https://platform-api2.max.ru/subscriptions" \
   -d '{
     "url": "https://example.com/webhook",
     "secret": "YOUR_WEBHOOK_SECRET",
-    "update_types": ["message_created", "bot_started"]
+    "update_types": ["message_created", "bot_started", "bot_added", "bot_removed"]
   }'
 ```
 
