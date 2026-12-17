@@ -38,7 +38,7 @@ test('bot_added stores a group with write permission', async () => {
     permissions: ['read_all_messages', 'write'],
   }), { update_type: 'bot_added', chat_id: 10, is_channel: false })
 
-  assert.equal(applied, 'bot_added')
+  assert.equal(applied.status, 'bot_added')
   assert.deepEqual(store.chats.get(10), {
     chatId: 10,
     type: 'CHAT',
@@ -81,7 +81,7 @@ test('bot_removed deactivates the chat', async () => {
     chat_id: 10,
   })
 
-  assert.equal(applied, 'bot_removed')
+  assert.equal(applied.status, 'bot_removed')
   assert.equal(store.chats.get(10)?.active, false)
   assert.equal(store.chats.get(10)?.canWrite, false)
 })
@@ -96,6 +96,6 @@ test('bot_started stores dialog chats, which are never targets', async () => {
 test('updates without chat_id are ignored', async () => {
   const store = memoryStore()
   const applied = await applyBotUpdate(store, apiWith(null), { update_type: 'bot_added' })
-  assert.equal(applied, 'ignored')
+  assert.equal(applied.status, 'ignored')
   assert.equal(store.chats.size, 0)
 })

@@ -15,6 +15,7 @@ export type ChatInfo = {
   chatId?: number
   type?: string
   title?: string | null
+  link?: string | null
   permissions?: string[] | null
   isAdmin?: boolean
 }
@@ -65,7 +66,8 @@ export function createChatStore(db: Db): ChatStore {
     },
     async remove(chatId) {
       await db.query(
-        `UPDATE chats SET active = FALSE, can_write = FALSE, removed_at = NOW()
+        `UPDATE chats SET active = FALSE, can_write = FALSE, removed_at = NOW(),
+           onboarded_at = NULL, welcome_mid = NULL, invite_mid = NULL, pinned_mid = NULL
          WHERE chat_id = $1`,
         [chatId],
       )
@@ -92,13 +94,18 @@ export async function listTargetChats(db: Db, targetChatIds: number[] = []): Pro
 
 export type AppliedUpdate = 'bot_added' | 'bot_removed' | 'ignored'
 
+export type ApplyResult = {
+  status: AppliedUpdate
+  info?: ChatInfo | null
+}
+
 export async function applyBotUpdate(
   store: ChatStore,
   api: ChatApi,
   update: BotUpdate,
-): Promise<AppliedUpdate> {
+): Promise<ApplyResult> {
   const chatId = Number(update.chat_id)
-  if (!Number.isFinite(chatId) || chatId === 0) return 'ignored'
+  if (!Number.isFinite(chatId) || chatId === 0) return { status: 'ignored' }
 
   if (update.update_type === 'bot_added') {
     let info: ChatInfo | null = null
@@ -115,15 +122,15 @@ export async function applyBotUpdate(
       canWrite: hasWritePermission(info),
       active: true,
     })
-    return 'bot_added'
+    return { status: 'bot_added', info }
   }
 
   if (update.update_type === 'bot_removed') {
     await store.remove(chatId)
-    return 'bot_removed'
+    return { status: 'bot_removed' }
   }
 
-  return 'ignored'
+  return { status: 'ignored' }
 }
 
 export async function upsertBotDialog(store: ChatStore, chatId: number): Promise<void> {
@@ -147,9 +154,10 @@ export async function refreshChatPermissions(db: Db, api: ChatApi): Promise<void
       await db.query(
         `UPDATE chats SET can_write = TRUE,
            title = COALESCE($2, title),
-           type = COALESCE($3, type)
+           type = COALESCE($3, type),
+           link = COALESCE($4, link)
          WHERE chat_id = $1`,
-        [chatId, info.title ?? null, info.type ?? null],
+        [chatId, info.title ?? null, info.type ?? null, info.link ?? null],
       )
     } catch {
       continue

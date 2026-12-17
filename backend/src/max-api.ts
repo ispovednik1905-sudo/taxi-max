@@ -71,36 +71,50 @@ export async function getChat(chatId: number): Promise<ChatInfo> {
     chatId,
     type: typeof chat.type === 'string' ? chat.type : undefined,
     title: typeof chat.title === 'string' ? chat.title : null,
+    link: typeof chat.link === 'string' ? chat.link : null,
     permissions: Array.isArray(chat.permissions) ? (chat.permissions as string[]) : null,
     isAdmin: chat.is_admin === true,
   }
 }
 
-export async function sendOrderMessage(chatId: number, text: string): Promise<string | null> {
+type MessageBody = {
+  text: string
+  buttons?: Array<Array<Record<string, unknown>>>
+}
+
+export async function sendMessage(chatId: number, message: MessageBody): Promise<string | null> {
+  const attachments = message.buttons?.length
+    ? [{ type: 'inline_keyboard', payload: { buttons: message.buttons } }]
+    : undefined
+
   const payload = await maxRequest<MaxResponse>(`/messages?chat_id=${encodeURIComponent(chatId)}`, {
     method: 'POST',
-    body: JSON.stringify({
-      text,
-      attachments: [
-        {
-          type: 'inline_keyboard',
-          payload: {
-            buttons: [
-              [
-                {
-                  type: 'open_app',
-                  text: 'Создать заявку',
-                  web_app: config.maxBotPublicName,
-                },
-              ],
-            ],
-          },
-        },
-      ],
-    }),
+    body: JSON.stringify(attachments ? { text: message.text, attachments } : { text: message.text }),
   })
 
-  const message = payload.message as { mid?: unknown; body?: { mid?: unknown } } | undefined
-  const mid = message?.body?.mid ?? message?.mid
+  const sent = payload.message as { mid?: unknown; body?: { mid?: unknown } } | undefined
+  const mid = sent?.body?.mid ?? sent?.mid
   return typeof mid === 'string' ? mid : null
+}
+
+export async function pinMessage(chatId: number, messageId: string): Promise<void> {
+  await maxRequest<MaxResponse>(`/chats/${encodeURIComponent(chatId)}/pin`, {
+    method: 'PUT',
+    body: JSON.stringify({ message_id: messageId }),
+  })
+}
+
+export async function sendOrderMessage(chatId: number, text: string): Promise<string | null> {
+  return sendMessage(chatId, {
+    text,
+    buttons: [
+      [
+        {
+          type: 'open_app',
+          text: 'Создать заявку',
+          web_app: config.maxBotPublicName,
+        },
+      ],
+    ],
+  })
 }

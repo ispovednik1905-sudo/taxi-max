@@ -3,7 +3,7 @@ import pg from 'pg'
 import { z } from 'zod'
 import { config } from './config.js'
 import { InvalidInitDataError, validateInitData } from './init-data.js'
-import { getChat, sendOrderMessage } from './max-api.js'
+import { getChat, pinMessage, sendMessage, sendOrderMessage } from './max-api.js'
 import {
   applyBotUpdate,
   createChatStore,
@@ -12,6 +12,7 @@ import {
   upsertBotDialog,
   type BotUpdate,
 } from './chats.js'
+import { createOnboardingStore, onboardChat } from './onboarding.js'
 import {
   buildOrderText,
   createPublicationStore,
@@ -24,6 +25,7 @@ const { Pool } = pg
 const pool = new Pool({ connectionString: config.databaseUrl })
 const chatStore = createChatStore(pool)
 const publicationStore = createPublicationStore(pool)
+const onboardingStore = createOnboardingStore(pool)
 
 const orderSchema = z.object({
   initData: z.string().min(1),
@@ -59,9 +61,26 @@ app.post('/webhook', async (request, reply) => {
 
   for (const update of updates) {
     if (update.update_type === 'bot_added' || update.update_type === 'bot_removed') {
-      const applied = await applyBotUpdate(chatStore, { getChat }, update)
+      const result = await applyBotUpdate(chatStore, { getChat }, update)
+      const chatId = Number(update.chat_id)
+
+      if (result.status === 'bot_added' && Number.isFinite(chatId)) {
+        const onboarding = await onboardChat(
+          onboardingStore,
+          { sendMessage, pinMessage },
+          chatId,
+          result.info ?? {},
+          config.maxBotPublicName,
+        )
+        request.log.info(
+          { updateType: update.update_type, chatId, applied: result.status, onboarding },
+          'MAX chat membership update',
+        )
+        continue
+      }
+
       request.log.info(
-        { updateType: update.update_type, chatId: update.chat_id, applied },
+        { updateType: update.update_type, chatId: update.chat_id, applied: result.status },
         'MAX chat membership update',
       )
       continue
