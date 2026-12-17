@@ -1,9 +1,9 @@
-import Fastify from 'fastify'
+﻿import Fastify from 'fastify'
 import pg from 'pg'
 import { z } from 'zod'
 import { config } from './config.js'
 import { InvalidInitDataError, validateInitData } from './init-data.js'
-import { getChat, pinMessage, sendContactMessage, sendMessage, sendOrderMessage } from './max-api.js'
+import { getChat, pinMessage, sendMessage, sendOrderMessage } from './max-api.js'
 import {
   applyBotUpdate,
   createChatStore,
@@ -16,7 +16,6 @@ import { createOnboardingStore, onboardChat } from './onboarding.js'
 import {
   buildOrderText,
   createPublicationStore,
-  mentionName,
   publishOrder,
   selectTargetChats,
   type OrderType,
@@ -182,7 +181,6 @@ app.post('/api/orders', async (request, reply) => {
     const publications = await publishOrder({
       store: publicationStore,
       send: sendOrderMessage,
-      sendContact: (chatId) => sendContactMessage(chatId, mentionName(order), order.phone),
       orderId: order.id,
       chatIds: targetChatIds,
       text: buildOrderText(order),

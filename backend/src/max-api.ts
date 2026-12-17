@@ -1,4 +1,4 @@
-import { config } from './config.js'
+﻿import { config } from './config.js'
 import type { ChatInfo } from './chats.js'
 
 type MaxResponse = {
@@ -109,42 +109,6 @@ export async function pinMessage(chatId: number, messageId: string): Promise<voi
   })
 }
 
-export async function sendContactMessage(chatId: number, name: string, phone: string): Promise<string | null> {
-  const safeName = name.replace(/[\r\n]/g, ' ').trim() || 'Клиент'
-  const safePhone = phone.replace(/[\r\n]/g, '').trim()
-  const vcf = [
-    'BEGIN:VCARD',
-    'VERSION:3.0',
-    `FN:${safeName}`,
-    `TEL;TYPE=CELL:${safePhone}`,
-    'END:VCARD',
-  ].join('\r\n')
-
-  const payload = await maxRequest<MaxResponse>(`/messages?chat_id=${encodeURIComponent(chatId)}`, {
-    method: 'POST',
-    body: JSON.stringify({
-      text: `Контакт клиента: ${safeName}`,
-      attachments: [{ type: 'contact', payload: { name: safeName, vcf_phone: safePhone, vcf_info: vcf } }],
-    }),
-  })
-
-  const sent = payload.message as { mid?: unknown; body?: { mid?: unknown } } | undefined
-  const mid = sent?.body?.mid ?? sent?.mid
-  return typeof mid === 'string' ? mid : null
-}
-
 export async function sendOrderMessage(chatId: number, text: string): Promise<string | null> {
-  return sendMessage(chatId, {
-    text,
-    format: 'html',
-    buttons: [
-      [
-        {
-          type: 'open_app',
-          text: 'Создать заявку',
-          web_app: config.maxBotPublicName,
-        },
-      ],
-    ],
-  })
+  return sendMessage(chatId, { text, format: 'html' })
 }
