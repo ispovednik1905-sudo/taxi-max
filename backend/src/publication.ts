@@ -79,7 +79,7 @@ export function selectTargetChats(
 
 export type PublicationStore = {
   claim: (orderId: number, chatId: number) => Promise<boolean>
-  complete: (orderId: number, chatId: number, mid: string | null) => Promise<void>
+  complete: (orderId: number, chatId: number, mid: string | null, contactMid?: string | null) => Promise<void>
   fail: (orderId: number, chatId: number, error: string) => Promise<void>
 }
 
@@ -99,12 +99,12 @@ export function createPublicationStore(db: Db): PublicationStore {
       )
       return rows.length > 0
     },
-    async complete(orderId, chatId, mid) {
+    async complete(orderId, chatId, mid, contactMid = null) {
       await db.query(
         `UPDATE order_publications
-         SET status = 'published', message_mid = $3, error = NULL, attempted_at = NOW()
+         SET status = 'published', message_mid = $3, contact_mid = $4, error = NULL, attempted_at = NOW()
          WHERE order_id = $1 AND chat_id = $2`,
-        [orderId, chatId, mid],
+        [orderId, chatId, mid, contactMid],
       )
     },
     async fail(orderId, chatId, error) {
@@ -125,15 +125,17 @@ export type PublicationResult = {
 }
 
 export type SendOrder = (chatId: number, text: string) => Promise<string | null>
+export type SendContact = (chatId: number) => Promise<string | null>
 
 export async function publishOrder(options: {
   store: PublicationStore
   send: SendOrder
+  sendContact?: SendContact
   orderId: number
   chatIds: number[]
   text: string
 }): Promise<PublicationResult[]> {
-  const { store, send, orderId, chatIds, text } = options
+  const { store, send, sendContact, orderId, chatIds, text } = options
   const results: PublicationResult[] = []
 
   for (const chatId of [...new Set(chatIds)]) {
@@ -145,7 +147,15 @@ export async function publishOrder(options: {
 
     try {
       const mid = await send(chatId, text)
-      await store.complete(orderId, chatId, mid)
+      let contactMid: string | null = null
+      if (sendContact) {
+        try {
+          contactMid = await sendContact(chatId)
+        } catch {
+          contactMid = null
+        }
+      }
+      await store.complete(orderId, chatId, mid, contactMid)
       results.push({ chatId, status: 'published' })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

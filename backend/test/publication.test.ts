@@ -135,6 +135,38 @@ test('publishOrder keeps going when one chat fails', async () => {
   assert.equal(results[1].status, 'published')
 })
 
+test('publishOrder sends a contact card and tolerates its failure', async () => {
+  const store = memoryStore()
+  const contactChats: number[] = []
+  const send: SendOrder = async () => 'mid'
+
+  await publishOrder({
+    store,
+    send,
+    sendContact: async (chatId) => {
+      contactChats.push(chatId)
+      return 'contact-mid'
+    },
+    orderId: 4,
+    chatIds: [10, 11],
+    text: 'x',
+  })
+  assert.deepEqual(contactChats, [10, 11])
+
+  const secondStore = memoryStore()
+  const results = await publishOrder({
+    store: secondStore,
+    send,
+    sendContact: async () => {
+      throw new Error('contact.denied')
+    },
+    orderId: 5,
+    chatIds: [10],
+    text: 'x',
+  })
+  assert.equal(results[0].status, 'published')
+})
+
 test('publishOrder retries a previously failed chat', async () => {
   const store = memoryStore()
   let attempts = 0
