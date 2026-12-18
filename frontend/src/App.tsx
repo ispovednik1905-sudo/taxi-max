@@ -70,7 +70,14 @@ function App() {
         }),
       })
       const result = await response.json()
-      if (!response.ok) throw new Error(result.error || 'Не удалось создать заявку')
+      if (!response.ok) {
+        if (result.code === 'group_required') {
+          throw new Error(
+            'Заявка создаётся только из группы или канала. Откройте приложение из нужного канала (кнопка «Открыть приложение» или «Создать заявку») и отправьте заявку ещё раз.',
+          )
+        }
+        throw new Error(result.error || 'Не удалось создать заявку')
+      }
 
       setMessage(result.published ? 'Заявка опубликована' : 'Не удалось опубликовать заявку в чат')
       window.setTimeout(() => bridge.close?.(), 700)

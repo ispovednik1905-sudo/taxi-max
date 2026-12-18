@@ -119,6 +119,31 @@ app.post('/api/orders', async (request, reply) => {
     return reply.code(400).send({ error: 'Mini App must be opened from a chat' })
   }
 
+  let chatType = initData.chatType
+  if (!chatType) {
+    const chatResult = await pool.query('SELECT type FROM chats WHERE chat_id = $1', [
+      initData.chatId,
+    ])
+    chatType = typeof chatResult.rows[0]?.type === 'string' ? chatResult.rows[0].type : null
+  }
+
+  const targetChatIds = selectSourceChat({
+    sourceChatId: initData.chatId,
+    sourceChatType: chatType,
+  })
+
+  if (targetChatIds.length === 0) {
+    request.log.info(
+      { chatId: initData.chatId, chatType },
+      'Order rejected: source chat is not a group',
+    )
+    return reply.code(400).send({
+      error: 'order must be created from a group chat',
+      code: 'group_required',
+      hint: 'Open the Mini App from the group or channel chat and submit again',
+    })
+  }
+
   const username = initData.user.username?.replace(/^@/, '') ?? ''
   const client = await pool.connect()
   let orderId: number
@@ -172,33 +197,6 @@ app.post('/api/orders', async (request, reply) => {
   }
 
   try {
-    let chatType = initData.chatType
-    if (!chatType) {
-      const chatResult = await pool.query('SELECT type FROM chats WHERE chat_id = $1', [
-        initData.chatId,
-      ])
-      chatType = typeof chatResult.rows[0]?.type === 'string' ? chatResult.rows[0].type : null
-    }
-
-    const targetChatIds = selectSourceChat({
-      sourceChatId: initData.chatId,
-      sourceChatType: chatType,
-    })
-
-    if (targetChatIds.length === 0) {
-      await pool.query(`UPDATE orders SET publication_status = 'failed' WHERE id = $1`, [order.id])
-      request.log.info(
-        { orderId: order.id, chatId: initData.chatId, chatType },
-        'Order publication skipped: source chat is not a group',
-      )
-      return reply.code(201).send({
-        ok: true,
-        orderId: order.id,
-        published: false,
-        publications: [],
-      })
-    }
-
     const publications = await publishOrder({
       store: publicationStore,
       send: sendOrderMessage,
