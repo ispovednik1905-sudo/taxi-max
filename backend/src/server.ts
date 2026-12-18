@@ -33,6 +33,7 @@ const orderSchema = z.object({
   toAddress: z.string().trim().max(300).optional(),
   toDistrict: z.string().trim().max(100).optional(),
   whatToBuy: z.string().trim().max(1000).optional(),
+  whatToDeliver: z.string().trim().max(1000).optional(),
   phone: z.string().trim().regex(/^\+?[0-9 ()-]{5,30}$/, 'invalid phone number'),
 })
 
@@ -126,8 +127,8 @@ app.post('/api/orders', async (request, reply) => {
     const result = await client.query(
       `INSERT INTO orders (
         type, from_address, from_district, to_address, to_district,
-        what_to_buy, phone, username, user_id, source_chat_id, first_name, last_name
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+        what_to_buy, what_to_deliver, phone, username, user_id, source_chat_id, first_name, last_name
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
       RETURNING id, created_at`,
       [
         parsed.data.type,
@@ -136,6 +137,7 @@ app.post('/api/orders', async (request, reply) => {
         parsed.data.toAddress ?? null,
         parsed.data.toDistrict ?? null,
         parsed.data.whatToBuy ?? null,
+        parsed.data.whatToDeliver ?? null,
         parsed.data.phone,
         username,
         initData.user.id,
@@ -161,6 +163,7 @@ app.post('/api/orders', async (request, reply) => {
     toAddress: parsed.data.toAddress,
     toDistrict: parsed.data.toDistrict,
     whatToBuy: parsed.data.whatToBuy,
+    whatToDeliver: parsed.data.whatToDeliver,
     phone: parsed.data.phone,
     username,
     userId: initData.user.id,

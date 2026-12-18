@@ -19,6 +19,7 @@ function App() {
   const [toAddress, setToAddress] = useState('')
   const [toDistrict, setToDistrict] = useState('')
   const [whatToBuy, setWhatToBuy] = useState('')
+  const [whatToDeliver, setWhatToDeliver] = useState('')
   const [phone, setPhone] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [message, setMessage] = useState('')
@@ -64,6 +65,7 @@ function App() {
           toAddress: needsTo || needsDestination ? toAddress : undefined,
           toDistrict: needsTo || needsDestination ? toDistrict : undefined,
           whatToBuy: type === 'buy_deliver' ? whatToBuy : undefined,
+          whatToDeliver: type === 'delivery' ? whatToDeliver : undefined,
           phone,
         }),
       })
@@ -125,6 +127,17 @@ function App() {
           <label>
             Что купить
             <textarea value={whatToBuy} onChange={(event) => setWhatToBuy(event.target.value)} required />
+          </label>
+        )}
+
+        {type === 'delivery' && (
+          <label>
+            Что доставляется
+            <textarea
+              value={whatToDeliver}
+              onChange={(event) => setWhatToDeliver(event.target.value)}
+              required
+            />
           </label>
         )}
 

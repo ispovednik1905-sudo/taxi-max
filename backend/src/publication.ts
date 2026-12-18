@@ -10,6 +10,7 @@ export type OrderPayload = {
   toAddress?: string
   toDistrict?: string
   whatToBuy?: string
+  whatToDeliver?: string
   phone: string
   username: string
   userId: number
@@ -52,6 +53,7 @@ export function buildOrderText(order: OrderPayload): string {
     text += `Куда: ${escapeHtml(order.toAddress)}${order.toDistrict ? ` (${escapeHtml(order.toDistrict)})` : ''}\n`
   }
   if (order.whatToBuy) text += `Что купить: ${escapeHtml(order.whatToBuy)}\n`
+  if (order.whatToDeliver) text += `Что доставляется: ${escapeHtml(order.whatToDeliver)}\n`
   text += `Телефон: ${escapeHtml(order.phone)}\n`
   text += `Клиент: ${userMentionHtml(order)}`
   if (order.username) text += ` @${escapeHtml(order.username)}`

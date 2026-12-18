@@ -52,6 +52,17 @@ test('buildOrderText includes mention, addresses, phone and order number', () =>
   assert.match(text, /Заявка №7/)
 })
 
+test('buildOrderText includes what is being delivered for delivery orders', () => {
+  const text = buildOrderText({
+    ...baseOrder,
+    type: 'delivery',
+    whatToDeliver: 'Документы в конверте',
+  })
+  assert.match(text, /<b>Доставка<\/b>/)
+  assert.match(text, /Что доставляется: Документы в конверте/)
+  assert.doesNotMatch(text, /Что купить/)
+})
+
 test('buildOrderText escapes user input and omits empty username', () => {
   const text = buildOrderText({
     ...baseOrder,
