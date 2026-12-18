@@ -3,7 +3,7 @@ import pg from 'pg'
 import { z } from 'zod'
 import { config } from './config.js'
 import { InvalidInitDataError, validateInitData } from './init-data.js'
-import { getChat, pinMessage, sendMessage, sendOrderMessage } from './max-api.js'
+import { getChat, miniAppLink, pinMessage, sendMessage, sendOrderMessage } from './max-api.js'
 import {
   applyBotUpdate,
   createChatStore,
@@ -14,6 +14,7 @@ import { createOnboardingStore, onboardChat } from './onboarding.js'
 import {
   buildOrderText,
   createPublicationStore,
+  parseStartParamChatId,
   publishOrder,
   selectSourceChat,
   type OrderType,
@@ -69,7 +70,7 @@ app.post('/webhook', async (request, reply) => {
           { sendMessage, pinMessage },
           chatId,
           result.info ?? {},
-          config.maxBotPublicName,
+          miniAppLink(chatId),
         )
         request.log.info(
           { updateType: update.update_type, chatId, applied: result.status, onboarding },
@@ -127,10 +128,22 @@ app.post('/api/orders', async (request, reply) => {
     chatType = typeof chatResult.rows[0]?.type === 'string' ? chatResult.rows[0].type : null
   }
 
-  const targetChatIds = selectSourceChat({
+  let targetChatIds = selectSourceChat({
     sourceChatId: initData.chatId,
     sourceChatType: chatType,
   })
+
+  if (targetChatIds.length === 0) {
+    const startParamChatId = parseStartParamChatId(initData.startParam)
+    if (startParamChatId !== null) {
+      const knownGroup = await pool.query(
+        `SELECT 1 FROM chats
+         WHERE chat_id = $1 AND active = TRUE AND can_write = TRUE AND type <> 'DIALOG'`,
+        [startParamChatId],
+      )
+      if (knownGroup.rowCount) targetChatIds = [startParamChatId]
+    }
+  }
 
   if (targetChatIds.length === 0) {
     request.log.info(

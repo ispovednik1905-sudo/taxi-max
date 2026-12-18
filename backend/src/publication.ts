@@ -61,6 +61,13 @@ export function buildOrderText(order: OrderPayload): string {
   return text
 }
 
+export function parseStartParamChatId(startParam: string | null | undefined): number | null {
+  const raw = (startParam ?? '').trim()
+  if (!/^-?\d+$/.test(raw)) return null
+  const id = Number(raw)
+  return Number.isSafeInteger(id) && id !== 0 ? id : null
+}
+
 export function selectSourceChat(options: {
   sourceChatId: number | null
   sourceChatType?: string | null

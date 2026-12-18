@@ -64,7 +64,7 @@ test('onboardChat sends welcome, pins it and sends invite', async () => {
   const store = memoryStore()
   const api = apiWith()
 
-  const result = await onboardChat(store, api, 10, { link: 'https://max.ru/join/abc' }, 'taxi_bot')
+  const result = await onboardChat(store, api, 10, { link: 'https://max.ru/join/abc' }, 'https://max.ru/taxi_bot?startapp=10')
 
   assert.equal(result, 'onboarded')
   assert.equal(api.sent.length, 2)

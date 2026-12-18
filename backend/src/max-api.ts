@@ -109,6 +109,10 @@ export async function pinMessage(chatId: number, messageId: string): Promise<voi
   })
 }
 
+export function miniAppLink(chatId: number): string {
+  return `https://max.ru/${config.maxBotPublicName}?startapp=${chatId}`
+}
+
 export async function sendOrderMessage(chatId: number, text: string): Promise<string | null> {
   return sendMessage(chatId, {
     text,
@@ -116,9 +120,9 @@ export async function sendOrderMessage(chatId: number, text: string): Promise<st
     buttons: [
       [
         {
-          type: 'open_app',
+          type: 'link',
           text: 'Создать заявку',
-          web_app: config.maxBotPublicName,
+          url: miniAppLink(chatId),
         },
       ],
     ],

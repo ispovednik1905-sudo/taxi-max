@@ -13,6 +13,7 @@ export type InitDataPayload = {
   chatType: string | null
   authDate: number
   queryId?: string
+  startParam: string | null
 }
 
 export function validateInitData(
@@ -84,5 +85,6 @@ export function validateInitData(
     chatType,
     authDate,
     queryId: params.get('query_id') ?? undefined,
+    startParam: params.get('start_param'),
   }
 }

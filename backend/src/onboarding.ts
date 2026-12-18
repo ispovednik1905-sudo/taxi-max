@@ -34,8 +34,8 @@ export function buildInviteText(link: string | null | undefined): string | null 
   return `Приглашайте в чат: ${value}`
 }
 
-export function openAppButtons(publicName: string): Array<Array<Record<string, unknown>>> {
-  return [[{ type: 'open_app', text: 'Открыть приложение', web_app: publicName }]]
+export function openAppButtons(appUrl: string): Array<Array<Record<string, unknown>>> {
+  return [[{ type: 'link', text: 'Открыть приложение', url: appUrl }]]
 }
 
 export function linkButtons(link: string): Array<Array<Record<string, unknown>>> {
@@ -75,7 +75,7 @@ export async function onboardChat(
   api: OnboardingApi,
   chatId: number,
   info: ChatInfo,
-  publicName: string,
+  appUrl: string,
 ): Promise<OnboardingResult> {
   if (!(await store.claim(chatId))) return 'skipped'
 
@@ -83,7 +83,7 @@ export async function onboardChat(
   try {
     welcomeMid = await api.sendMessage(chatId, {
       text: welcomeText,
-      buttons: openAppButtons(publicName),
+      buttons: openAppButtons(appUrl),
     })
   } catch {
     await store.release(chatId)

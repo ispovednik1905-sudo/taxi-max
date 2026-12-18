@@ -4,6 +4,7 @@ import {
   buildOrderText,
   escapeHtml,
   mentionName,
+  parseStartParamChatId,
   publishOrder,
   selectSourceChat,
   userMentionHtml,
@@ -91,6 +92,16 @@ test('selectSourceChat skips dialogs and missing chats', () => {
 test('selectSourceChat tries the source chat when type is unknown', () => {
   assert.deepEqual(selectSourceChat({ sourceChatId: 55, sourceChatType: null }), [55])
   assert.deepEqual(selectSourceChat({ sourceChatId: 55 }), [55])
+})
+
+test('parseStartParamChatId accepts only non-zero chat ids', () => {
+  assert.equal(parseStartParamChatId('-81147113332058'), -81147113332058)
+  assert.equal(parseStartParamChatId(' 42 '), 42)
+  assert.equal(parseStartParamChatId(''), null)
+  assert.equal(parseStartParamChatId(null), null)
+  assert.equal(parseStartParamChatId('0'), null)
+  assert.equal(parseStartParamChatId('abc'), null)
+  assert.equal(parseStartParamChatId('-81147113332058;drop'), null)
 })
 
 function memoryStore(): PublicationStore & { rows: Map<string, string> } {
