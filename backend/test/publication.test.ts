@@ -5,12 +5,11 @@ import {
   escapeHtml,
   mentionName,
   publishOrder,
-  selectTargetChats,
+  selectSourceChat,
   userMentionHtml,
   type PublicationStore,
   type SendOrder,
 } from '../src/publication.js'
-import type { TargetChat } from '../src/chats.js'
 
 const baseOrder = {
   id: 7,
@@ -66,25 +65,21 @@ test('buildOrderText escapes user input and omits empty username', () => {
   assert.match(text, /<a href="max:\/\/user\/34821685">Иван<\/a>/)
 })
 
-const chats: TargetChat[] = [
-  { chatId: 10, type: 'CHAT', canWrite: true, active: true },
-  { chatId: 11, type: 'CHANNEL', canWrite: true, active: true },
-  { chatId: 12, type: 'CHAT', canWrite: false, active: true },
-  { chatId: 13, type: 'CHAT', canWrite: true, active: false },
-  { chatId: 14, type: 'DIALOG', canWrite: true, active: true },
-]
-
-test('selectTargetChats keeps only active writable non-dialog chats', () => {
-  assert.deepEqual(selectTargetChats(chats), [10, 11])
+test('selectSourceChat publishes only to the source group or channel', () => {
+  assert.deepEqual(selectSourceChat({ sourceChatId: 55, sourceChatType: 'CHAT' }), [55])
+  assert.deepEqual(selectSourceChat({ sourceChatId: -100, sourceChatType: 'CHANNEL' }), [-100])
 })
 
-test('selectTargetChats honours explicit target list', () => {
-  assert.deepEqual(selectTargetChats(chats, { targetChatIds: [11, 12] }), [11])
+test('selectSourceChat skips dialogs and missing chats', () => {
+  assert.deepEqual(selectSourceChat({ sourceChatId: 55, sourceChatType: 'DIALOG' }), [])
+  assert.deepEqual(selectSourceChat({ sourceChatId: 55, sourceChatType: 'dialog' }), [])
+  assert.deepEqual(selectSourceChat({ sourceChatId: null, sourceChatType: 'CHAT' }), [])
+  assert.deepEqual(selectSourceChat({ sourceChatId: 0, sourceChatType: 'CHAT' }), [])
 })
 
-test('selectTargetChats falls back to source chat when no targets', () => {
-  assert.deepEqual(selectTargetChats([], { sourceChatId: 55 }), [55])
-  assert.deepEqual(selectTargetChats(chats, { targetChatIds: [99], sourceChatId: 55 }), [55])
+test('selectSourceChat tries the source chat when type is unknown', () => {
+  assert.deepEqual(selectSourceChat({ sourceChatId: 55, sourceChatType: null }), [55])
+  assert.deepEqual(selectSourceChat({ sourceChatId: 55 }), [55])
 })
 
 function memoryStore(): PublicationStore & { rows: Map<string, string> } {

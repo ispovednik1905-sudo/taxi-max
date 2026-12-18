@@ -10,6 +10,7 @@ export type InitDataPayload = {
     username: string | null
   }
   chatId: number | null
+  chatType: string | null
   authDate: number
   queryId?: string
 }
@@ -64,19 +65,23 @@ export function validateInitData(
   }
 
   let chatId: number | null = null
+  let chatType: string | null = null
   const chatRaw = params.get('chat')
   if (chatRaw) {
     try {
-      const chat = JSON.parse(chatRaw) as { id?: unknown }
+      const chat = JSON.parse(chatRaw) as { id?: unknown; type?: unknown }
       chatId = typeof chat.id === 'number' ? chat.id : null
+      chatType = typeof chat.type === 'string' ? chat.type : null
     } catch {
       chatId = null
+      chatType = null
     }
   }
 
   return {
     user,
     chatId,
+    chatType,
     authDate,
     queryId: params.get('query_id') ?? undefined,
   }

@@ -1,4 +1,4 @@
-﻿import type { Db, TargetChat } from './chats.js'
+﻿import type { Db } from './chats.js'
 
 export type OrderType = 'taxi' | 'buy_deliver' | 'delivery' | 'sober_driver'
 
@@ -59,22 +59,14 @@ export function buildOrderText(order: OrderPayload): string {
   return text
 }
 
-export function selectTargetChats(
-  chats: TargetChat[],
-  options: { targetChatIds?: number[]; sourceChatId?: number | null } = {},
-): number[] {
-  const allowed = new Set((options.targetChatIds ?? []).map(Number))
-
-  const ids = chats
-    .filter((chat) => chat.active && chat.canWrite && chat.type !== 'DIALOG')
-    .filter((chat) => allowed.size === 0 || allowed.has(chat.chatId))
-    .map((chat) => chat.chatId)
-
-  const unique = [...new Set(ids)]
-  if (unique.length > 0) return unique
-
-  const fallback = Number(options.sourceChatId)
-  return Number.isFinite(fallback) && fallback !== 0 ? [fallback] : []
+export function selectSourceChat(options: {
+  sourceChatId: number | null
+  sourceChatType?: string | null
+}): number[] {
+  const id = Number(options.sourceChatId)
+  if (!Number.isFinite(id) || id === 0) return []
+  if ((options.sourceChatType ?? '').trim().toUpperCase() === 'DIALOG') return []
+  return [id]
 }
 
 export type PublicationStore = {

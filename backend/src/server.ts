@@ -7,8 +7,6 @@ import { getChat, pinMessage, sendMessage, sendOrderMessage } from './max-api.js
 import {
   applyBotUpdate,
   createChatStore,
-  listTargetChats,
-  refreshChatPermissions,
   upsertBotDialog,
   type BotUpdate,
 } from './chats.js'
@@ -17,7 +15,7 @@ import {
   buildOrderText,
   createPublicationStore,
   publishOrder,
-  selectTargetChats,
+  selectSourceChat,
   type OrderType,
 } from './publication.js'
 
@@ -171,12 +169,32 @@ app.post('/api/orders', async (request, reply) => {
   }
 
   try {
-    await refreshChatPermissions(pool, { getChat })
-    const chats = await listTargetChats(pool, config.targetChatIds)
-    const targetChatIds = selectTargetChats(chats, {
-      targetChatIds: config.targetChatIds,
+    let chatType = initData.chatType
+    if (!chatType) {
+      const chatResult = await pool.query('SELECT type FROM chats WHERE chat_id = $1', [
+        initData.chatId,
+      ])
+      chatType = typeof chatResult.rows[0]?.type === 'string' ? chatResult.rows[0].type : null
+    }
+
+    const targetChatIds = selectSourceChat({
       sourceChatId: initData.chatId,
+      sourceChatType: chatType,
     })
+
+    if (targetChatIds.length === 0) {
+      await pool.query(`UPDATE orders SET publication_status = 'failed' WHERE id = $1`, [order.id])
+      request.log.info(
+        { orderId: order.id, chatId: initData.chatId, chatType },
+        'Order publication skipped: source chat is not a group',
+      )
+      return reply.code(201).send({
+        ok: true,
+        orderId: order.id,
+        published: false,
+        publications: [],
+      })
+    }
 
     const publications = await publishOrder({
       store: publicationStore,

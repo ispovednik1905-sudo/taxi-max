@@ -75,23 +75,6 @@ export function createChatStore(db: Db): ChatStore {
   }
 }
 
-export async function listTargetChats(db: Db, targetChatIds: number[] = []): Promise<TargetChat[]> {
-  const useFilter = targetChatIds.length > 0
-  const { rows } = await db.query(
-    `SELECT chat_id, type, can_write, active FROM chats
-     WHERE active = TRUE AND can_write = TRUE AND type <> 'DIALOG'
-     ${useFilter ? 'AND chat_id = ANY($1::bigint[])' : ''}`,
-    useFilter ? [targetChatIds] : [],
-  )
-
-  return rows.map((row) => ({
-    chatId: Number(row.chat_id),
-    type: row.type as ChatType,
-    canWrite: Boolean(row.can_write),
-    active: Boolean(row.active),
-  }))
-}
-
 export type AppliedUpdate = 'bot_added' | 'bot_removed' | 'ignored'
 
 export type ApplyResult = {
@@ -138,29 +121,3 @@ export async function upsertBotDialog(store: ChatStore, chatId: number): Promise
   await store.upsert({ chatId, type: 'DIALOG', title: null, canWrite: true, active: true })
 }
 
-export async function refreshChatPermissions(db: Db, api: ChatApi): Promise<void> {
-  const { rows } = await db.query(
-    `SELECT chat_id FROM chats
-     WHERE active = TRUE AND can_write = FALSE AND type <> 'DIALOG'
-     ORDER BY added_at DESC LIMIT 50`,
-  )
-
-  for (const row of rows) {
-    const chatId = Number(row.chat_id)
-    if (!Number.isFinite(chatId)) continue
-    try {
-      const info = await api.getChat(chatId)
-      if (!hasWritePermission(info)) continue
-      await db.query(
-        `UPDATE chats SET can_write = TRUE,
-           title = COALESCE($2, title),
-           type = COALESCE($3, type),
-           link = COALESCE($4, link)
-         WHERE chat_id = $1`,
-        [chatId, info.title ?? null, info.type ?? null, info.link ?? null],
-      )
-    } catch {
-      continue
-    }
-  }
-}

@@ -33,6 +33,19 @@ test('accepts valid MAX initData and extracts chat/user', () => {
   const payload = validateInitData(initData, token, now)
   assert.equal(payload.user.id, 42)
   assert.equal(payload.chatId, 77)
+  assert.equal(payload.chatType, 'CHAT')
+})
+
+test('extracts dialog chat type from MAX initData', () => {
+  const initData = makeInitData({
+    auth_date: String(now - 60),
+    user: JSON.stringify({ id: 42, first_name: 'Test', username: 'test_user' }),
+    chat: JSON.stringify({ id: 77, type: 'DIALOG' }),
+  })
+
+  const payload = validateInitData(initData, token, now)
+  assert.equal(payload.chatId, 77)
+  assert.equal(payload.chatType, 'DIALOG')
 })
 
 test('rejects tampered MAX initData', () => {

@@ -70,7 +70,7 @@ function App() {
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Не удалось создать заявку')
 
-      setMessage(result.published ? 'Заявка опубликована' : 'Заявка сохранена; публикация будет повторена')
+      setMessage(result.published ? 'Заявка опубликована' : 'Не удалось опубликовать заявку в чат')
       window.setTimeout(() => bridge.close?.(), 700)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Не удалось создать заявку')
