@@ -1,0 +1,7 @@
+[Unit]
+Description=Такси Иван — резервная копия PostgreSQL
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/taxi-max-backup.sh

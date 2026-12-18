@@ -1,4 +1,4 @@
-﻿# taxi-max
+﻿# Такси Иван
 
 Mini App в MAX для создания заявок такси, покупки/доставки, доставки и вызова трезвого водителя.
 
@@ -6,9 +6,25 @@ Mini App в MAX для создания заявок такси, покупки/
 
 - `backend/` — Fastify, PostgreSQL и Bot API MAX
 - `frontend/` — React/Vite Mini App и Bridge MAX
-- `deploy/nginx/` — конфигурация HTTPS-прокси
-- `deploy/systemd/` — systemd-unit backend
+- `deploy/nginx/` — production-конфигурация nginx (`taxi-max.conf`)
+- `deploy/systemd/` — production systemd-unit backend с песочницей
+- `deploy/backup/` — скрипт и таймер ежедневного `pg_dump`
 - `docker-compose.yml` — локальный PostgreSQL
+
+## Изоляция на сервере
+
+Приложение «Такси Иван» занимает собственные ресурсы, чтобы не конфликтовать с другими приложениями на этом сервере:
+
+- код: `/opt/taxi-max`, статика: `/var/www/taxi-max/app`
+- пользователь и группа: `taxi-max`
+- systemd: `taxi-max-backend.service` (с `ProtectSystem=strict`, `PrivateTmp`, `NoNewPrivileges`)
+- порт backend: `127.0.0.1:3000`
+- PostgreSQL: база `taxi_max`, роль `taxi_user`
+- nginx: отдельный сайт `/etc/nginx/sites-available/taxi-max.conf` (домен `kilocloud.ru`)
+- резервные копии: `/var/backups/taxi-max`, таймер `taxi-max-backup.timer` (ежедневно 03:30, хранение 14 дней)
+- секреты: только в `/opt/taxi-max/backend/.env` (права `600`, в git не хранятся)
+
+Новые приложения размещать с другими именами/портом/базой/сайтом nginx и отдельным system-пользователем; этот репозиторий и сервис не переиспользовать.
 
 ## Подготовка
 

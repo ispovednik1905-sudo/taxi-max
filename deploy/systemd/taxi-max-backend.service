@@ -1,5 +1,5 @@
 [Unit]
-Description=MAX Taxi Backend
+Description=Такси Иван — MAX Mini App backend
 After=network.target postgresql.service
 
 [Service]
@@ -12,6 +12,25 @@ Restart=on-failure
 RestartSec=3
 User=taxi-max
 Group=taxi-max
+
+# Изоляция от других приложений на сервере
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+MemoryMax=512M
+TasksMax=64
 
 [Install]
 WantedBy=multi-user.target

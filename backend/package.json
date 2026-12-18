@@ -1,7 +1,7 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "MAX Messenger taxi request bot backend",
+  "description": "Такси Иван — MAX Messenger taxi request bot backend",
   "main": "dist/server.js",
   "directories": {
     "test": "test"
